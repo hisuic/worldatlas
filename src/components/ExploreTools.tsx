@@ -1,5 +1,5 @@
 import { Flag, Search } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { normalizeCountryName, searchCountries, type Country } from '../atlas'
 import { FlagGallery } from './FlagGallery'
 
@@ -14,7 +14,6 @@ export function ExploreTools({ countries, selectedCode, onSelect }: ExploreTools
   const [searchOpen, setSearchOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const [flagsOpen, setFlagsOpen] = useState(false)
-  const flagsButton = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const flagsId = useId()
   const searchTerm = normalizeCountryName(query.trim())
@@ -31,7 +30,6 @@ export function ExploreTools({ countries, selectedCode, onSelect }: ExploreTools
     setQuery(country.nameEn)
     setSearchOpen(false)
     setActiveIndex(-1)
-    setFlagsOpen(false)
     onSelect(country)
   }
 
@@ -59,22 +57,8 @@ export function ExploreTools({ countries, selectedCode, onSelect }: ExploreTools
     }
   }
 
-  function toggleFlags() {
-    flagsButton.current?.focus({ preventScroll: true })
-    setSearchOpen(false)
-    setFlagsOpen((open) => !open)
-  }
-
   return (
-    <div
-      className="explore-tools"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !flagsOpen) return
-        event.preventDefault()
-        setFlagsOpen(false)
-        flagsButton.current?.focus()
-      }}
-    >
+    <div className="explore-tools">
       <div className="explore-toolbar">
         <div className="explore-search">
           <label className="name-search explore-search-field">
@@ -91,7 +75,6 @@ export function ExploreTools({ countries, selectedCode, onSelect }: ExploreTools
               placeholder="Find a place"
               value={query}
               onFocus={(event) => {
-                setFlagsOpen(false)
                 setSearchOpen(true)
                 setActiveIndex(-1)
                 event.currentTarget.select()
@@ -126,12 +109,15 @@ export function ExploreTools({ countries, selectedCode, onSelect }: ExploreTools
           )}
         </div>
         <button
-          ref={flagsButton}
           className="button button-secondary explore-flags-toggle"
           type="button"
           aria-expanded={flagsOpen}
           aria-controls={flagsId}
-          onClick={toggleFlags}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true })
+            setSearchOpen(false)
+            setFlagsOpen((open) => !open)
+          }}
         >
           <Flag size={16} aria-hidden="true" /> Flags
         </button>
