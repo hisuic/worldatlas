@@ -1,19 +1,18 @@
 import { Moon, RotateCcw, Settings, Sun } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { ThemePreference } from '../country-notes'
+import type { BackupImport } from '../country-notes'
 import type { Theme } from '../theme'
-import { BackupControls, type BackupImport } from './BackupControls'
+import { BackupControls } from './BackupControls'
 import './OptionsMenu.css'
 
 type OptionsMenuProps = {
   theme: Theme
-  themePreference: ThemePreference
   onThemeChange: (theme: Theme) => void
-  solvedCountries: ReadonlySet<string>
   solvedCount: number
   quizTotal: number
   clears: number
-  onImport: (result: BackupImport) => void
+  onExport: () => Promise<Blob>
+  onImport: (file: File) => Promise<Pick<BackupImport, 'imported' | 'skipped'>>
   onResetSolved: () => void
 }
 
@@ -24,12 +23,11 @@ const themes = [
 
 export function OptionsMenu({
   theme,
-  themePreference,
   onThemeChange,
-  solvedCountries,
   solvedCount,
   quizTotal,
   clears,
+  onExport,
   onImport,
   onResetSolved,
 }: OptionsMenuProps) {
@@ -115,9 +113,7 @@ export function OptionsMenu({
         <section className="options-menu__section" aria-labelledby={backupHeadingId}>
           <h2 id={backupHeadingId}>Backup</h2>
           <BackupControls
-            solvedCountries={solvedCountries}
-            clears={clears}
-            theme={themePreference}
+            onExport={onExport}
             onImport={onImport}
             onStatusChange={setAnnouncement}
           />

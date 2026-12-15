@@ -1,14 +1,14 @@
 import { CircleX, Eye, Map, RotateCw, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { hasFlag, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
-import { listNotedPlaces, subscribeToNoteChanges, type BackupSettings } from './country-notes'
+import { browserNotes, exportAppBackup, importAppBackup } from './country-notes'
 import { ExploreTools } from './components/ExploreTools'
 import { FlagGallery } from './components/FlagGallery'
 import { OptionsMenu } from './components/OptionsMenu'
 import { QuizPanel, type Round } from './components/QuizPanel'
 import { ResultDialog } from './components/ResultDialog'
 import { WorldMap } from './components/WorldMap'
-import { addSolved, mergeBackupSettings, readBrowserSettings, saveBrowserSettings } from './study-settings'
+import { addSolved, mergeBackupSettings, readBrowserSettings, saveBrowserSettings, settingsForBackup } from './study-settings'
 import { useTheme } from './theme'
 
 const noCountries: Country[] = []
@@ -66,7 +66,7 @@ export default function App() {
   useEffect(() => {
     let active = true
     function refresh() {
-      listNotedPlaces().then(
+      browserNotes.listNotedPlaces().then(
         (codes) => {
           if (active) setNotedCodes(new Set(codes))
         },
@@ -77,7 +77,7 @@ export default function App() {
     }
 
     refresh()
-    const unsubscribe = subscribeToNoteChanges(refresh)
+    const unsubscribe = browserNotes.subscribeToNoteChanges(refresh)
     return () => {
       active = false
       unsubscribe()
@@ -104,8 +104,10 @@ export default function App() {
     setProgress((current) => addSolved(current, [], quizCodes))
   }, [quizCodes])
 
-  function applyBackup(backup: BackupSettings) {
+  async function importBackup(file: File) {
+    const backup = await importAppBackup(file)
     setProgress((current) => mergeBackupSettings(current, backup, quizCodes))
+    return backup
   }
 
   function resetSolved() {
@@ -212,13 +214,12 @@ export default function App() {
           )}
           <OptionsMenu
             theme={theme}
-            themePreference={progress.theme}
             onThemeChange={(theme) => setProgress((current) => ({ ...current, theme }))}
-            solvedCountries={mastered}
             solvedCount={completedCount}
             quizTotal={quizCountries.length}
             clears={progress.clears}
-            onImport={applyBackup}
+            onExport={() => exportAppBackup(settingsForBackup(progress))}
+            onImport={importBackup}
             onResetSolved={resetSolved}
           />
         </div>
@@ -309,6 +310,7 @@ export default function App() {
           country={details}
           geography={atlas.geography}
           showNotes={exploring}
+          noteStore={browserNotes}
           correct={!exploring && round?.stage === 'done'}
           fullClear={!exploring && round?.stage === 'done' && round.fullClear
             ? { count: round.fullClear, total: quizCountries.length }
