@@ -1,4 +1,4 @@
-import { Check, Shuffle } from 'lucide-react'
+import { Shuffle } from 'lucide-react'
 import { useState } from 'react'
 import { atlasUrl, hasFlag, type Country, type FlaggedCountry } from '../atlas'
 
@@ -26,7 +26,9 @@ export function FlagGallery({ countries, mastered, selectedCode, onSelect, onRan
   const [region, setRegion] = useState('all')
   const flagged = countries.filter(hasFlag)
   const filters = flagged.some((country) => country.region === otherRegion.key) ? [...regions, otherRegion] : regions
-  const visible = flagged.filter((country) => region === 'all' || country.region === region)
+  const visible = flagged.filter((country) =>
+    !mastered?.has(country.code) && (region === 'all' || country.region === region),
+  )
 
   return (
     <section className="gallery" id="flag-gallery" aria-labelledby="flags-title">
@@ -48,26 +50,23 @@ export function FlagGallery({ countries, mastered, selectedCode, onSelect, onRan
       </div>
       <div className="flag-scroll">
         <ul className="flag-grid">
-          {visible.map((country, index) => {
-            const completed = mastered?.has(country.code)
-            return (
-              <li key={country.code}>
-                <button
-                  type="button"
-                  className="flag-tile"
-                  aria-label={mastered ? `Flag ${index + 1}${completed ? ' (solved)' : ''}` : country.nameEn}
-                  aria-pressed={country.code === selectedCode}
-                  title={mastered ? undefined : country.flagLabel ? `${country.nameEn} · ${country.flagLabel}` : country.nameEn}
-                  aria-description={mastered ? undefined : country.flagLabel}
-                  onClick={() => onSelect(country)}
-                >
-                  <img className="flag-preview" src={atlasUrl(country.flag)} alt="" loading="lazy" decoding="async" />
-                  {completed && <span className="flag-completed"><Check size={12} strokeWidth={3} aria-hidden="true" /></span>}
-                </button>
-              </li>
-            )
-          })}
+          {visible.map((country, index) => (
+            <li key={country.code}>
+              <button
+                type="button"
+                className="flag-tile"
+                aria-label={mastered ? `Flag ${index + 1}` : country.nameEn}
+                aria-pressed={country.code === selectedCode}
+                title={mastered ? undefined : country.flagLabel ? `${country.nameEn} · ${country.flagLabel}` : country.nameEn}
+                aria-description={mastered ? undefined : country.flagLabel}
+                onClick={() => onSelect(country)}
+              >
+                <img className="flag-preview" src={atlasUrl(country.flag)} alt="" loading="lazy" decoding="async" />
+              </button>
+            </li>
+          ))}
         </ul>
+        {mastered && visible.length === 0 && <p className="empty-choices" role="status">No unsolved flags in this region.</p>}
         <footer className="site-footer">
           <a href={atlasUrl('atlas/credits.txt')}>Data sources and licenses</a>
         </footer>
