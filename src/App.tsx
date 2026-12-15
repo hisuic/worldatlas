@@ -357,7 +357,7 @@ export default function App() {
 
         {!exploring && atlas && (
           <FlagGallery
-            countries={quizCountries}
+            countries={atlas.quizFlags}
             mastered={mastered}
             selectedCode={round?.country.code}
             onSelect={selectFlag}
