@@ -4,11 +4,10 @@ import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   createNoteImage,
-  getCountryNote,
   MAX_NOTE_IMAGE_BYTES,
   NoteStorageError,
-  saveCountryNote,
   type CountryNote,
+  type NoteStore,
 } from '../country-notes'
 import './CountryNotes.css'
 
@@ -16,6 +15,7 @@ export type NotesCloseState = 'idle' | 'dirty' | 'saving'
 
 type CountryNotesProps = {
   countryCode: string
+  store: NoteStore
   onCloseStateChange: (state: NotesCloseState) => void
 }
 
@@ -39,7 +39,7 @@ function imageError(error: unknown) {
   return 'Could not attach the image. Try again.'
 }
 
-export function CountryNotes({ countryCode, onCloseStateChange }: CountryNotesProps) {
+export function CountryNotes({ countryCode, store, onCloseStateChange }: CountryNotesProps) {
   const headingId = useId()
   const editorId = useId()
   const [note, setNote] = useState<CountryNote | null>(null)
@@ -58,7 +58,7 @@ export function CountryNotes({ countryCode, onCloseStateChange }: CountryNotesPr
 
   useEffect(() => {
     let active = true
-    getCountryNote(countryCode).then(
+    store.getCountryNote(countryCode).then(
       (saved) => {
         if (active) setNote(saved ?? { code: countryCode, markdown: '', images: [] })
       },
@@ -67,7 +67,7 @@ export function CountryNotes({ countryCode, onCloseStateChange }: CountryNotesPr
       },
     )
     return () => { active = false }
-  }, [countryCode, loadAttempt])
+  }, [countryCode, loadAttempt, store])
 
   useEffect(() => {
     const urls = new Map(savedImages?.map((image) => [image.id, URL.createObjectURL(image.blob)]))
@@ -156,7 +156,7 @@ export function CountryNotes({ countryCode, onCloseStateChange }: CountryNotesPr
     setOperation('save')
     setNotice(null)
     try {
-      await saveCountryNote(toSave)
+      await store.saveCountryNote(toSave)
       setNote(toSave)
       closeEditor()
       setNotice({ message: 'Notes saved.' })

@@ -1,6 +1,7 @@
 import { Check, MapPin, MessageCircle, Shuffle, Trophy, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { atlasUrl, type AtlasGeography, type City, type Country } from '../atlas'
+import type { NoteStore } from '../country-notes'
 import type { NotesCloseState } from './CountryNotes'
 import { CountryMap } from './WorldMap'
 
@@ -14,6 +15,7 @@ type ResultDialogProps = {
   correct?: boolean
   fullClear?: { count: number; total: number }
   showNotes?: boolean
+  noteStore: NoteStore
 }
 
 function CityName({ city }: { city: City }) {
@@ -32,6 +34,7 @@ export function ResultDialog({
   correct = false,
   fullClear,
   showNotes = false,
+  noteStore,
 }: ResultDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [notesCloseState, setNotesCloseState] = useState<NotesCloseState>('idle')
@@ -123,7 +126,7 @@ export function ResultDialog({
           {showNotes && (
             <div className="result-notes">
               <Suspense fallback={<p className="result-notes-loading" role="status">Loading notes…</p>}>
-                <CountryNotes key={country.code} countryCode={country.code} onCloseStateChange={setNotesCloseState} />
+                <CountryNotes key={country.code} countryCode={country.code} store={noteStore} onCloseStateChange={setNotesCloseState} />
               </Suspense>
             </div>
           )}

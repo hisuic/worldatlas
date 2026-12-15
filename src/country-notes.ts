@@ -3,12 +3,20 @@ import { isAtlasPlaceCode } from './atlas'
 export type NoteImage = { id: string; name: string; blob: Blob }
 export type CountryNote = { code: string; markdown: string; images: NoteImage[] }
 export type ThemePreference = 'light' | 'dark' | null
+export type NoteStore = {
+  listNotedPlaces: () => Promise<string[]>
+  getCountryNote: (code: string) => Promise<CountryNote | undefined>
+  saveCountryNote: (note: CountryNote) => Promise<void>
+  subscribeToNoteChanges: (listener: () => void) => () => void
+}
 
 type NoteStorageErrorReason = 'invalid-image-type' | 'image-too-large' | 'invalid-backup'
 type NoteImageType = 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'
 type StoredNoteImage = { id: string; name: string; type: NoteImageType; bytes: ArrayBuffer }
-type StoredCountryNote = { code: string; markdown: string; images: StoredNoteImage[] }
-type BackupSettings = { solvedCountries: string[]; clears?: number; theme?: ThemePreference }
+export type StoredCountryNote = { code: string; markdown: string; images: StoredNoteImage[] }
+export type BackupSettings = { solvedCountries: string[]; clears?: number; theme?: ThemePreference }
+export type AppBackup = BackupSettings & { notes: StoredCountryNote[] }
+export type BackupImport = BackupSettings & { imported: number; skipped: number }
 
 export class NoteStorageError extends Error {
   constructor(readonly reason: NoteStorageErrorReason) {
@@ -21,6 +29,8 @@ export const MAX_NOTE_IMAGE_BYTES = 3_000_000
 
 const DATABASE_NAME = 'worldmap-country-notes'
 const NOTES_STORE = 'notes'
+const PREFERENCES_STORE = 'preferences'
+const DEVICE_FOLDER_KEY = 'device-folder'
 const LEGACY_BACKUP_FORMAT = 'worldmap-country-notes'
 const BACKUP_FORMAT = 'worldmap-backup'
 const BACKUP_VERSION = 1
@@ -34,11 +44,12 @@ function openNotesDatabase() {
   if (databaseConnection) return databaseConnection
 
   const connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 1)
+    const request = indexedDB.open(DATABASE_NAME, 2)
     let blocked = false
 
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(NOTES_STORE, { keyPath: 'code' })
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion === 0) request.result.createObjectStore(NOTES_STORE, { keyPath: 'code' })
+      request.result.createObjectStore(PREFERENCES_STORE)
     }
     request.onerror = () => reject(request.error)
     request.onblocked = () => {
@@ -86,7 +97,22 @@ function transactionFinished(transaction: IDBTransaction): Promise<void> {
   })
 }
 
-function isEmptyNote(note: CountryNote | StoredCountryNote) {
+export async function readDeviceFolder(): Promise<FileSystemDirectoryHandle | undefined> {
+  const database = await openNotesDatabase()
+  const store = database.transaction(PREFERENCES_STORE, 'readonly').objectStore(PREFERENCES_STORE)
+  return requestResult(store.get(DEVICE_FOLDER_KEY))
+}
+
+export async function rememberDeviceFolder(folder?: FileSystemDirectoryHandle): Promise<void> {
+  const database = await openNotesDatabase()
+  const transaction = database.transaction(PREFERENCES_STORE, 'readwrite')
+  const store = transaction.objectStore(PREFERENCES_STORE)
+  if (folder) store.put(folder, DEVICE_FOLDER_KEY)
+  else store.delete(DEVICE_FOLDER_KEY)
+  await transactionFinished(transaction)
+}
+
+export function isEmptyNote(note: CountryNote | StoredCountryNote) {
   return !note.markdown.trim() && note.images.length === 0
 }
 
@@ -108,8 +134,10 @@ export async function getCountryNote(code: string): Promise<CountryNote | undefi
   const database = await openNotesDatabase()
   const store = database.transaction(NOTES_STORE, 'readonly').objectStore(NOTES_STORE)
   const note = await requestResult<StoredCountryNote | undefined>(store.get(code))
-  if (!note) return
+  return note && restoreCountryNote(note)
+}
 
+export function restoreCountryNote(note: StoredCountryNote): CountryNote {
   return {
     code: note.code,
     markdown: note.markdown,
@@ -117,7 +145,7 @@ export async function getCountryNote(code: string): Promise<CountryNote | undefi
   }
 }
 
-export async function saveCountryNote({ code, markdown, images }: CountryNote): Promise<void> {
+export async function prepareCountryNote({ code, markdown, images }: CountryNote): Promise<StoredCountryNote> {
   if (!isAtlasPlaceCode(code)) throw new TypeError('Invalid atlas place code.')
 
   // WebKit can reject Blob values in IndexedDB, including Blobs created in memory.
@@ -134,6 +162,11 @@ export async function saveCountryNote({ code, markdown, images }: CountryNote): 
     imageIds.add(id)
   }
 
+  return note
+}
+
+export async function saveCountryNote(draft: CountryNote): Promise<void> {
+  const note = await prepareCountryNote(draft)
   const database = await openNotesDatabase()
   const transaction = database.transaction(NOTES_STORE, 'readwrite')
   const store = transaction.objectStore(NOTES_STORE)
@@ -145,6 +178,13 @@ export async function saveCountryNote({ code, markdown, images }: CountryNote): 
   }
   await transactionFinished(transaction)
   noteChanges.dispatchEvent(new Event('change'))
+}
+
+export const browserNotes: NoteStore = {
+  getCountryNote,
+  listNotedPlaces,
+  saveCountryNote,
+  subscribeToNoteChanges,
 }
 
 function detectImageType(bytes: Uint8Array): NoteImageType | undefined {
@@ -179,30 +219,34 @@ function encodeImage({ id, name, type, bytes: buffer }: StoredNoteImage) {
   return { id, name, type, data: parts.join('') }
 }
 
-export async function exportAppBackup({ solvedCountries, clears, theme }: {
-  solvedCountries: string[]
-  clears: number
-  theme: ThemePreference
-}): Promise<Blob> {
+export async function readBrowserNotes(): Promise<StoredCountryNote[]> {
+  const database = await openNotesDatabase()
+  const store = database.transaction(NOTES_STORE, 'readonly').objectStore(NOTES_STORE)
+  return requestResult(store.getAll())
+}
+
+export function createAppBackup({ solvedCountries, clears, theme }: Required<BackupSettings>, notes: Iterable<StoredCountryNote>): Blob {
   const header = JSON.stringify({
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     solvedCountries: [...new Set(solvedCountries.filter(isAtlasPlaceCode))].sort(),
     clears,
     theme,
-  })
-  const database = await openNotesDatabase()
-  const store = database.transaction(NOTES_STORE, 'readonly').objectStore(NOTES_STORE)
-  const notes = await requestResult<StoredCountryNote[]>(store.getAll())
-  const parts: BlobPart[] = [header.slice(0, -1), ',"notes":[']
+  }, null, 2)
+  const parts: BlobPart[] = [header.slice(0, -2), ',\n  "notes": [']
+  const ordered = [...notes].sort((a, b) => a.code.localeCompare(b.code, 'en'))
 
-  for (const { code, markdown, images } of notes) {
-    if (parts.length > 2) parts.push(',')
+  for (const [index, { code, markdown, images }] of ordered.entries()) {
+    parts.push(index === 0 ? '\n    ' : ',\n    ')
     parts.push(new Blob([JSON.stringify({ code, markdown, images: images.map(encodeImage) })]))
   }
 
-  parts.push(']}')
+  parts.push(ordered.length === 0 ? ']\n}\n' : '\n  ]\n}\n')
   return new Blob(parts, { type: 'application/json' })
+}
+
+export async function exportAppBackup(settings: Required<BackupSettings>): Promise<Blob> {
+  return createAppBackup(settings, await readBrowserNotes())
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -253,7 +297,7 @@ function readBackupSettings(backup: Record<string, unknown>): BackupSettings {
   return settings
 }
 
-function parseBackup(text: string): BackupSettings & { notes: StoredCountryNote[] } {
+export function parseBackup(text: string): AppBackup {
   let backup: unknown
   try {
     backup = JSON.parse(text)
@@ -287,7 +331,7 @@ function parseBackup(text: string): BackupSettings & { notes: StoredCountryNote[
   return { ...settings, notes }
 }
 
-export async function importAppBackup(file: File): Promise<BackupSettings & { imported: number; skipped: number }> {
+export async function importAppBackup(file: File): Promise<BackupImport> {
   const { notes, ...settings } = parseBackup(await file.text())
   const database = await openNotesDatabase()
   const transaction = database.transaction(NOTES_STORE, 'readwrite')

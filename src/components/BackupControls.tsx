@@ -1,20 +1,11 @@
 import { Download, Upload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import {
-  exportAppBackup,
-  importAppBackup,
-  NoteStorageError,
-  type ThemePreference,
-} from '../country-notes'
+import { NoteStorageError, type BackupImport } from '../country-notes'
 import './BackupControls.css'
 
-export type BackupImport = Awaited<ReturnType<typeof importAppBackup>>
-
 type BackupControlsProps = {
-  solvedCountries: ReadonlySet<string>
-  clears: number
-  theme: ThemePreference
-  onImport: (result: BackupImport) => void
+  onExport: () => Promise<Blob>
+  onImport: (file: File) => Promise<Pick<BackupImport, 'imported' | 'skipped'>>
   // The status is announced outside the menu, which can close while a backup runs.
   onStatusChange: (status: string) => void
 }
@@ -32,7 +23,7 @@ function downloadBackup(backup: Blob) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function BackupControls({ solvedCountries, clears, theme, onImport, onStatusChange }: BackupControlsProps) {
+export function BackupControls({ onExport, onImport, onStatusChange }: BackupControlsProps) {
   const [operation, setOperation] = useState<'import' | 'export' | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -48,8 +39,7 @@ export function BackupControls({ solvedCountries, clears, theme, onImport, onSta
     setOperation('import')
     setNotice(null)
     try {
-      const result = await importAppBackup(file)
-      onImport(result)
+      const result = await onImport(file)
       const added = `${result.imported} ${result.imported === 1 ? 'note' : 'notes'} added`
       const kept = `${result.skipped} existing ${result.skipped === 1 ? 'note' : 'notes'} kept`
       setNotice({ message: `Data imported. ${added}, ${kept}.` })
@@ -67,7 +57,7 @@ export function BackupControls({ solvedCountries, clears, theme, onImport, onSta
     setOperation('export')
     setNotice(null)
     try {
-      downloadBackup(await exportAppBackup({ solvedCountries: [...solvedCountries], clears, theme }))
+      downloadBackup(await onExport())
       setNotice({ message: 'Backup file downloaded.' })
     } catch {
       setNotice({ message: 'Could not export your data.', error: true })
