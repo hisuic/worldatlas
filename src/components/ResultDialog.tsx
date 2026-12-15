@@ -74,7 +74,7 @@ export function ResultDialog({
             {correct && <p className="result-success answer-correct"><Check size={14} strokeWidth={3} aria-hidden="true" /> Correct!</p>}
             {fullClear && (
               <p className="result-clear">
-                <Trophy size={14} aria-hidden="true" /> All {fullClear.total} countries solved! Clears: {fullClear.count}
+                <Trophy size={14} aria-hidden="true" /> All {fullClear.total} places solved! Clears: {fullClear.count}
               </p>
             )}
             <h2 id="result-title">{country.nameEn}</h2>

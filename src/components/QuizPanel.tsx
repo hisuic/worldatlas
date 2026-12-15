@@ -1,6 +1,6 @@
 import { Check, CircleCheck, CircleX, Eye, Flag, Search } from 'lucide-react'
 import { useState } from 'react'
-import { atlasUrl, searchCountries, type Country, type FlaggedCountry } from '../atlas'
+import { atlasUrl, searchCountries, type FlaggedCountry } from '../atlas'
 
 export type Round =
   | { stage: 'name'; country: FlaggedCountry; wrongName?: string }
@@ -10,10 +10,10 @@ export type Round =
   | { stage: 'revealed'; country: FlaggedCountry; nameSolved: boolean }
 
 type QuizPanelProps = {
-  countries: Country[]
+  countries: FlaggedCountry[]
   round: Round
   onRandom: () => void
-  onName: (country: Country) => void
+  onName: (country: FlaggedCountry) => void
   onFlags: () => void
   onGiveUp: () => void
   onResult: () => void
@@ -24,9 +24,9 @@ function NameChoices({
   wrongName,
   onName,
 }: {
-  countries: Country[]
+  countries: FlaggedCountry[]
   wrongName?: string
-  onName: (country: Country) => void
+  onName: (country: FlaggedCountry) => void
 }) {
   const [query, setQuery] = useState('')
   const choices = searchCountries(countries, query)
@@ -37,13 +37,13 @@ function NameChoices({
         <Search size={16} aria-hidden="true" />
         <input
           type="search"
-          aria-label="Search countries"
-          placeholder="Search countries"
+          aria-label="Search places"
+          placeholder="Search places"
           value={query}
           onChange={({ target }) => setQuery(target.value)}
         />
       </label>
-      <ul className="name-choices" aria-label="Countries">
+      <ul className="name-choices" aria-label="Places">
         {choices.map((country) => (
           <li key={country.code}>
             <button
@@ -55,7 +55,7 @@ function NameChoices({
             </button>
           </li>
         ))}
-        {choices.length === 0 && <li className="empty-choices">No countries found.</li>}
+        {choices.length === 0 && <li className="empty-choices">No places found.</li>}
       </ul>
     </>
   )
@@ -64,6 +64,7 @@ function NameChoices({
 export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveUp, onResult }: QuizPanelProps) {
   const nameDone = round.stage === 'map' || round.stage === 'done' || (round.stage === 'revealed' && round.nameSolved)
   const finished = round.stage === 'done' || round.stage === 'revealed'
+  const sharedFlag = countries.some((country) => country.code !== round.country.code && country.flag === round.country.flag)
 
   return (
     <section className="panel quiz-panel" aria-labelledby="quiz-title">
@@ -74,7 +75,7 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
       <ol className="quiz-steps" aria-label="Quiz steps">
         <li className={nameDone ? 'step-complete' : round.stage === 'name' ? 'step-active' : ''} aria-current={round.stage === 'name' ? 'step' : undefined}>
           <span>{nameDone ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : '1'}</span>
-          Name the country
+          Name the place
         </li>
         <li className={round.stage === 'map' ? 'step-active' : round.stage === 'done' ? 'step-complete' : ''} aria-current={round.stage === 'map' ? 'step' : undefined}>
           <span>{round.stage === 'done' ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : '2'}</span>
@@ -86,7 +87,12 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
           <div className="round-flag">
             <img src={atlasUrl(round.country.flag)} alt="" />
           </div>
-          {round.stage === 'name' ? <h3>Which country's flag?</h3> : (
+          {round.stage === 'name' ? (
+            <div>
+              <h3>Which place uses this flag?</h3>
+              {sharedFlag && <p>Choose any place that uses this flag.</p>}
+            </div>
+          ) : (
             <div>
               {round.stage === 'revealed' ? (
                 <p className="answer-status">
@@ -112,7 +118,7 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
         <div className="quiz-actions">
           {finished ? (
             <>
-              <button className="button button-secondary" type="button" onClick={onResult}>View country</button>
+              <button className="button button-secondary" type="button" onClick={onResult}>View details</button>
               <button className="button button-primary" type="button" onClick={onRandom}>Next question</button>
             </>
           ) : (
