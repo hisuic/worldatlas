@@ -1100,7 +1100,7 @@ html:has(.result-dialog[open]) {
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 600px) and (orientation: portrait) {
   .workspace.is-exploring .map-panel:has(.explore-flags:not([hidden])) {
     flex-direction: column;
     height: calc(100dvh - var(--header-height));
@@ -1118,7 +1118,7 @@ html:has(.result-dialog[open]) {
   }
 
   .explore-flags .gallery {
-    max-height: min(235px, 38dvh);
+    max-height: clamp(195px, 38dvh, 235px);
   }
 }
 
