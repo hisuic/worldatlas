@@ -173,12 +173,17 @@ export default function App() {
   function selectName(country: FlaggedCountry) {
     if (round?.stage !== 'name') return
 
-    if (round.country.flag === country.flag) {
-      setRound({ stage: 'map', country })
-      focusElement('map-panel')
-    } else {
-      setRound({ ...round, wrongName: country.code })
+    if (round.country.flag !== country.flag) {
+      setRound({ ...round, feedback: { code: country.code, reason: 'incorrect' } })
+      return
     }
+    if (mastered.has(country.code)) {
+      setRound({ ...round, feedback: { code: country.code, reason: 'solved' } })
+      return
+    }
+
+    setRound({ stage: 'map', country })
+    focusElement('map-panel')
   }
 
   async function selectLocation(code: string) {

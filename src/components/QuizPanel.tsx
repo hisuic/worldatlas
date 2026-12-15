@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { atlasUrl, searchCountries, type FlaggedCountry } from '../atlas'
 
 export type Round =
-  | { stage: 'name'; country: FlaggedCountry; wrongName?: string }
+  | { stage: 'name'; country: FlaggedCountry; feedback?: { code: string; reason: 'incorrect' | 'solved' } }
   | { stage: 'map'; country: FlaggedCountry; wrongCode?: string }
   // fullClear is the new clear count when this answer solved the last country.
   | { stage: 'done'; country: FlaggedCountry; fullClear?: number }
@@ -65,6 +65,7 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
   const nameDone = round.stage === 'map' || round.stage === 'done' || (round.stage === 'revealed' && round.nameSolved)
   const finished = round.stage === 'done' || round.stage === 'revealed'
   const sharedFlag = countries.some((country) => country.code !== round.country.code && country.flag === round.country.flag)
+  const nameFeedback = round.stage === 'name' ? round.feedback : undefined
 
   return (
     <section className="panel quiz-panel" aria-labelledby="quiz-title">
@@ -90,7 +91,7 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
           {round.stage === 'name' ? (
             <div>
               <h3>Which place uses this flag?</h3>
-              {sharedFlag && <p>Choose any place that uses this flag.</p>}
+              {sharedFlag && <p>Choose an unsolved place that uses this flag.</p>}
             </div>
           ) : (
             <div>
@@ -109,9 +110,15 @@ export function QuizPanel({ countries, round, onRandom, onName, onFlags, onGiveU
         </div>
         {round.stage === 'name' && (
           <>
-            <NameChoices key={round.country.code} countries={countries} wrongName={round.wrongName} onName={onName} />
-            <div className="name-feedback answer-incorrect" role="status">
-              {round.wrongName && <><CircleX size={15} aria-hidden="true" /> Incorrect!</>}
+            <NameChoices
+              key={round.country.code}
+              countries={countries}
+              wrongName={nameFeedback?.reason === 'incorrect' ? nameFeedback.code : undefined}
+              onName={onName}
+            />
+            <div className={nameFeedback?.reason === 'incorrect' ? 'name-feedback answer-incorrect' : 'name-feedback'} role="status">
+              {nameFeedback?.reason === 'incorrect' && <><CircleX size={15} aria-hidden="true" /> Incorrect!</>}
+              {nameFeedback?.reason === 'solved' && 'Already solved. Choose another place that uses this flag.'}
             </div>
           </>
         )}
