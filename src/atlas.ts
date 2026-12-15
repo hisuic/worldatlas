@@ -36,6 +36,7 @@ export type AtlasGeography = FeatureCollection<
 export type Atlas = {
   countries: Country[]
   geography: AtlasGeography
+  quizFlags: FlaggedCountry[]
 }
 
 const countryCode = /^[a-z]{2}$/
@@ -52,6 +53,17 @@ export function atlasUrl(path: string) {
 
 export function hasFlag(country: Country): country is FlaggedCountry {
   return Boolean(country.flag)
+}
+
+function shuffledFlags(countries: Country[]): FlaggedCountry[] {
+  const flags = countries.filter(hasFlag)
+  for (let index = flags.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1))
+    const flag = flags[index]
+    flags[index] = flags[other]
+    flags[other] = flag
+  }
+  return flags
 }
 
 export function normalizeCountryName(name: string) {
@@ -93,5 +105,5 @@ export async function loadAtlas(signal: AbortSignal): Promise<Atlas> {
     readAtlasFile<Country[]>('atlas/countries.json', signal),
     readAtlasFile<AtlasGeography>('atlas/world.json', signal),
   ])
-  return { countries, geography }
+  return { countries, geography, quizFlags: shuffledFlags(countries) }
 }

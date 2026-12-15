@@ -163,9 +163,9 @@ export default function App() {
   }
 
   function selectRandom() {
-    const others = quizCountries.filter((country) => country.code !== round?.country.code)
-    const unanswered = others.filter((country) => !mastered.has(country.code))
-    const pool = unanswered.length ? unanswered : others
+    const unanswered = quizCountries.filter((country) => !mastered.has(country.code))
+    const others = unanswered.filter((country) => country.code !== round?.country.code)
+    const pool = others.length ? others : unanswered
     const country = pool[Math.floor(Math.random() * pool.length)]
     if (country) selectFlag(country)
   }
@@ -173,12 +173,17 @@ export default function App() {
   function selectName(country: FlaggedCountry) {
     if (round?.stage !== 'name') return
 
-    if (round.country.flag === country.flag) {
-      setRound({ stage: 'map', country })
-      focusElement('map-panel')
-    } else {
-      setRound({ ...round, wrongName: country.code })
+    if (round.country.flag !== country.flag) {
+      setRound({ ...round, feedback: { code: country.code, reason: 'incorrect' } })
+      return
     }
+    if (mastered.has(country.code)) {
+      setRound({ ...round, feedback: { code: country.code, reason: 'solved' } })
+      return
+    }
+
+    setRound({ stage: 'map', country })
+    focusElement('map-panel')
   }
 
   async function selectLocation(code: string) {
@@ -352,7 +357,7 @@ export default function App() {
 
         {!exploring && atlas && (
           <FlagGallery
-            countries={quizCountries}
+            countries={atlas.quizFlags}
             mastered={mastered}
             selectedCode={round?.country.code}
             onSelect={selectFlag}
