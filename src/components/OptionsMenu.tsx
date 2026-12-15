@@ -68,11 +68,11 @@ export function OptionsMenu({
   }, [open])
 
   function resetSolved() {
-    const solved = `${solvedCount} solved ${solvedCount === 1 ? 'country' : 'countries'}`
+    const solved = `${solvedCount} solved ${solvedCount === 1 ? 'place' : 'places'}`
     if (!window.confirm(`Reset ${solved}? Your clear count is kept.`)) return
 
     onResetSolved()
-    setAnnouncement('Solved countries reset.')
+    setAnnouncement('Solved places reset.')
     // The reset button is disabled once nothing is solved.
     toggle.current?.focus({ preventScroll: true })
   }
@@ -126,7 +126,7 @@ export function OptionsMenu({
           <h2 id={progressHeadingId}>Quiz progress</h2>
           <p>Solved {solvedCount} / {quizTotal} · Clears {clears}</p>
           <button type="button" className="button button-secondary" disabled={solvedCount === 0} onClick={resetSolved}>
-            <RotateCcw size={15} aria-hidden="true" /> Reset solved countries
+            <RotateCcw size={15} aria-hidden="true" /> Reset solved places
           </button>
           <p>Resetting keeps your clear count.</p>
         </section>

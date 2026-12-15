@@ -46,7 +46,7 @@ function readProgress(): QuizProgress {
   return { solved: readMastered(), clears: readClears() }
 }
 
-// Solving every quiz country counts as a clear and starts the solved count again.
+// Solving every quiz place counts as a clear and starts the solved count again.
 function addSolved(progress: QuizProgress, codes: Iterable<string>, quizCodes: readonly string[]): QuizProgress {
   const solved = new Set([...progress.solved, ...codes])
   if (quizCodes.length > 0 && quizCodes.every((code) => solved.has(code))) {
@@ -153,7 +153,7 @@ export default function App() {
   }, [themePreference])
 
   const countries = atlas?.countries ?? noCountries
-  const quizCountries = useMemo(() => countries.filter((country) => !country.exploreOnly).filter(hasFlag), [countries])
+  const quizCountries = useMemo(() => countries.filter(hasFlag), [countries])
   const quizCodes = useMemo(() => quizCountries.map((country) => country.code), [quizCountries])
   const mastered = progress.solved
   const completedCount = quizCountries.filter((country) => mastered.has(country.code)).length
@@ -200,11 +200,11 @@ export default function App() {
     if (country) selectFlag(country)
   }
 
-  function selectName(country: Country) {
+  function selectName(country: FlaggedCountry) {
     if (round?.stage !== 'name') return
 
-    if (round.country.code === country.code) {
-      setRound({ stage: 'map', country: round.country })
+    if (round.country.flag === country.flag) {
+      setRound({ stage: 'map', country })
       focusElement('map-panel')
     } else {
       setRound({ ...round, wrongName: country.code })
@@ -277,8 +277,8 @@ export default function App() {
           {atlas && !exploring && (
             <div className="progress-summary">
               <span><span className="progress-label">Solved </span><strong>{completedCount}</strong> / {quizCountries.length}</span>
-              <progress max={quizCountries.length} value={completedCount} aria-label="Countries solved" />
-              <span className="clear-count" title={`Times all ${quizCountries.length} countries were solved`}>
+              <progress max={quizCountries.length} value={completedCount} aria-label="Places solved" />
+              <span className="clear-count" title={`Times all ${quizCountries.length} places were solved`}>
                 <Trophy size={15} aria-hidden="true" />
                 <span><span className="progress-label">Clears </span><strong>{progress.clears}</strong></span>
               </span>

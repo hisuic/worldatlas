@@ -32,7 +32,7 @@ export function FlagGallery({ countries, mastered, selectedCode, onSelect, onRan
     <section className="gallery" id="flag-gallery" aria-labelledby="flags-title">
       <div className="gallery-heading">
         <h2 id="flags-title" tabIndex={-1}>Flags</h2>
-        <span className="flag-count">{visible.length} {mastered ? 'countries' : 'flags'}</span>
+        <span className="flag-count">{visible.length} {mastered ? 'places' : 'flags'}</span>
         {onRandom && !selectedCode && (
           <button className="button button-primary gallery-random" type="button" onClick={onRandom}>
             <Shuffle size={15} aria-hidden="true" /> Random flag
