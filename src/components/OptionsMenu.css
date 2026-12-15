@@ -53,6 +53,23 @@
   line-height: 1.4;
 }
 
+.options-menu__storage-path {
+  overflow-wrap: anywhere;
+}
+
+.device-storage-error {
+  position: fixed;
+  z-index: 3;
+  inset: auto 12px 12px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  font-size: .82rem;
+  pointer-events: none;
+}
+
 .options-menu__choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

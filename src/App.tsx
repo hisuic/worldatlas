@@ -1,15 +1,17 @@
 import { CircleX, Eye, Map, RotateCw, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { hasFlag, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
-import { browserNotes, exportAppBackup, importAppBackup } from './country-notes'
+import { browserNotes, exportAppBackup, importAppBackup, readBrowserNotes } from './country-notes'
 import { ExploreTools } from './components/ExploreTools'
 import { FlagGallery } from './components/FlagGallery'
 import { OptionsMenu } from './components/OptionsMenu'
 import { QuizPanel, type Round } from './components/QuizPanel'
 import { ResultDialog } from './components/ResultDialog'
+import { StorageControls } from './components/StorageControls'
 import { WorldMap } from './components/WorldMap'
-import { addSolved, mergeBackupSettings, readBrowserSettings, saveBrowserSettings, settingsForBackup } from './study-settings'
+import { addSolved, mergeBackupSettings, readBrowserSettings, saveBrowserSettings, settingsForBackup, type StudySettings } from './study-settings'
 import { useTheme } from './theme'
+import { useDeviceStorage } from './use-device-storage'
 
 const noCountries: Country[] = []
 const noNotes: ReadonlySet<string> = new Set()
@@ -38,7 +40,13 @@ export default function App() {
   const [atlas, setAtlas] = useState<Atlas | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [progress, setProgress] = useState(readBrowserSettings)
+  const [browserProgress, setBrowserProgress] = useState(readBrowserSettings)
+  const [importing, setImporting] = useState(false)
+  const storage = useDeviceStorage()
+  const { device, ready: storageReady } = storage
+  const storageBusy = storage.busy || importing
+  const progress = storage.snapshot?.settings ?? browserProgress
+  const noteStore = device ?? browserNotes
   const theme = useTheme(progress.theme)
   const [mode, setMode] = useState<'quiz' | 'explore'>('explore')
   const [countryFocus, setCountryFocus] = useState<{ code: string }>()
@@ -64,9 +72,11 @@ export default function App() {
   }, [attempt])
 
   useEffect(() => {
+    if (!storageReady) return
+
     let active = true
     function refresh() {
-      browserNotes.listNotedPlaces().then(
+      noteStore.listNotedPlaces().then(
         (codes) => {
           if (active) setNotedCodes(new Set(codes))
         },
@@ -76,17 +86,23 @@ export default function App() {
       )
     }
 
+    setNotedCodes(noNotes)
     refresh()
-    const unsubscribe = browserNotes.subscribeToNoteChanges(refresh)
+    const unsubscribe = noteStore.subscribeToNoteChanges(refresh)
     return () => {
       active = false
       unsubscribe()
     }
-  }, [])
+  }, [noteStore, storageReady])
 
   useEffect(() => {
-    saveBrowserSettings(progress)
-  }, [progress])
+    if (storage.kind === 'browser') saveBrowserSettings(browserProgress)
+  }, [browserProgress, storage.kind])
+
+  useEffect(() => {
+    setRound(null)
+    setDetails(null)
+  }, [device])
 
   const countries = atlas?.countries ?? noCountries
   const quizCountries = useMemo(() => countries.filter(hasFlag), [countries])
@@ -100,18 +116,44 @@ export default function App() {
   const exploring = mode === 'explore'
 
   useEffect(() => {
+    if (!storageReady || quizCodes.length === 0) return
     // Progress saved before clears were counted can already include every country.
-    setProgress((current) => addSolved(current, [], quizCodes))
-  }, [quizCodes])
+    const update = (current: StudySettings) => addSolved(current, [], quizCodes)
+    if (device) void device.updateSettings(update).catch(() => {})
+    else setBrowserProgress(update)
+  }, [device, quizCodes, storageReady])
+
+  async function chooseStorage() {
+    await storage.choose(async () => device?.backup() ?? {
+      ...settingsForBackup(browserProgress),
+      notes: await readBrowserNotes(),
+    })
+  }
+
+  async function useBrowserStorage() {
+    setBrowserProgress(readBrowserSettings())
+    await storage.useBrowser()
+  }
 
   async function importBackup(file: File) {
-    const backup = await importAppBackup(file)
-    setProgress((current) => mergeBackupSettings(current, backup, quizCodes))
-    return backup
+    setImporting(true)
+    try {
+      if (device) return await device.importBackup(file, quizCodes)
+      const backup = await importAppBackup(file)
+      setBrowserProgress((current) => mergeBackupSettings(current, backup, quizCodes))
+      return backup
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function updateSettings(update: (current: StudySettings) => StudySettings) {
+    if (device) void device.updateSettings(update).catch(() => {})
+    else setBrowserProgress(update)
   }
 
   function resetSolved() {
-    setProgress((current) => ({ ...current, solved: new Set() }))
+    updateSettings((current) => ({ ...current, solved: new Set() }))
   }
 
   function selectFlag(country: FlaggedCountry) {
@@ -139,17 +181,22 @@ export default function App() {
     }
   }
 
-  function selectLocation(code: string) {
+  async function selectLocation(code: string) {
     if (exploring) {
       const country = countries.find((entry) => entry.code === code)
       if (country) setDetails(country)
       return
     }
-    if (round?.stage !== 'map') return
+    if (round?.stage !== 'map' || device?.getSnapshot().busy) return
 
     if (round.country.code === code) {
-      const next = addSolved(progress, [code], quizCodes)
-      setProgress(next)
+      const update = (current: StudySettings) => addSolved(current, [code], quizCodes)
+      const next = device ? await device.updateSettings(update).catch(() => undefined) : update(progress)
+      if (!next) {
+        focusMapCountry(code)
+        return
+      }
+      if (!device) setBrowserProgress(next)
       setRound({
         stage: 'done',
         country: round.country,
@@ -198,8 +245,8 @@ export default function App() {
           </a>
         </h1>
         <div className="mode-switch" role="group" aria-label="Atlas mode">
-          <button type="button" aria-pressed={!exploring} onClick={() => setMode('quiz')}>Quiz</button>
-          <button type="button" aria-pressed={exploring} onClick={() => setMode('explore')}>Explore</button>
+          <button type="button" aria-pressed={!exploring} disabled={!storageReady || storageBusy} onClick={() => setMode('quiz')}>Quiz</button>
+          <button type="button" aria-pressed={exploring} disabled={!storageReady || storageBusy} onClick={() => setMode('explore')}>Explore</button>
         </div>
         <div className="header-tools">
           {atlas && !exploring && (
@@ -213,25 +260,34 @@ export default function App() {
             </div>
           )}
           <OptionsMenu
+            storageControls={<StorageControls storage={storage} disabled={storageBusy} onChoose={chooseStorage} onUseBrowser={useBrowserStorage} />}
+            storageReady={storageReady}
+            storageBusy={storageBusy}
             theme={theme}
-            onThemeChange={(theme) => setProgress((current) => ({ ...current, theme }))}
+            onThemeChange={(theme) => updateSettings((current) => ({ ...current, theme }))}
             solvedCount={completedCount}
             quizTotal={quizCountries.length}
             clears={progress.clears}
-            onExport={() => exportAppBackup(settingsForBackup(progress))}
+            onExport={async () => device ? device.exportBackup() : exportAppBackup(settingsForBackup(progress))}
             onImport={importBackup}
             onResetSolved={resetSolved}
           />
         </div>
       </header>
 
-      <main className={exploring ? 'workspace is-exploring' : atlas ? 'workspace' : 'workspace is-loading'}>
+      {storage.snapshot?.error && <p className="device-storage-error answer-incorrect" role="alert">{storage.snapshot.error}</p>}
+
+      <main className={exploring ? 'workspace is-exploring' : atlas ? 'workspace' : 'workspace is-loading'} inert={storageBusy && storageReady}>
         <section className="panel map-panel" id="map-panel" tabIndex={-1} aria-label="World map">
-          {exploring && atlas && (
+          {exploring && atlas && storageReady && (
             <ExploreTools countries={countries} selectedCode={countryFocus?.code} onSelect={focusExploreCountry} />
           )}
           <div className="map-stage">
-            {atlas ? (
+            {!storageReady ? (
+              <div className="atlas-loading" role="status">
+                {storage.kind === 'reconnect' ? 'Open Options to reconnect your folder or switch to browser storage.' : 'Checking storage…'}
+              </div>
+            ) : atlas ? (
               <WorldMap
                 geography={atlas.geography}
                 countries={exploring ? countries : quizCountries}
@@ -310,7 +366,7 @@ export default function App() {
           country={details}
           geography={atlas.geography}
           showNotes={exploring}
-          noteStore={browserNotes}
+          noteStore={noteStore}
           correct={!exploring && round?.stage === 'done'}
           fullClear={!exploring && round?.stage === 'done' && round.fullClear
             ? { count: round.fullClear, total: quizCountries.length }
