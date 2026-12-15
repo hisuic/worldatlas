@@ -29,6 +29,8 @@ export const MAX_NOTE_IMAGE_BYTES = 3_000_000
 
 const DATABASE_NAME = 'worldmap-country-notes'
 const NOTES_STORE = 'notes'
+const PREFERENCES_STORE = 'preferences'
+const DEVICE_FOLDER_KEY = 'device-folder'
 const LEGACY_BACKUP_FORMAT = 'worldmap-country-notes'
 const BACKUP_FORMAT = 'worldmap-backup'
 const BACKUP_VERSION = 1
@@ -42,11 +44,12 @@ function openNotesDatabase() {
   if (databaseConnection) return databaseConnection
 
   const connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE_NAME, 1)
+    const request = indexedDB.open(DATABASE_NAME, 2)
     let blocked = false
 
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(NOTES_STORE, { keyPath: 'code' })
+    request.onupgradeneeded = ({ oldVersion }) => {
+      if (oldVersion === 0) request.result.createObjectStore(NOTES_STORE, { keyPath: 'code' })
+      request.result.createObjectStore(PREFERENCES_STORE)
     }
     request.onerror = () => reject(request.error)
     request.onblocked = () => {
@@ -92,6 +95,21 @@ function transactionFinished(transaction: IDBTransaction): Promise<void> {
     transaction.oncomplete = () => resolve()
     transaction.onabort = () => reject(transaction.error ?? new Error('The country notes transaction was aborted.'))
   })
+}
+
+export async function readDeviceFolder(): Promise<FileSystemDirectoryHandle | undefined> {
+  const database = await openNotesDatabase()
+  const store = database.transaction(PREFERENCES_STORE, 'readonly').objectStore(PREFERENCES_STORE)
+  return requestResult(store.get(DEVICE_FOLDER_KEY))
+}
+
+export async function rememberDeviceFolder(folder?: FileSystemDirectoryHandle): Promise<void> {
+  const database = await openNotesDatabase()
+  const transaction = database.transaction(PREFERENCES_STORE, 'readwrite')
+  const store = transaction.objectStore(PREFERENCES_STORE)
+  if (folder) store.put(folder, DEVICE_FOLDER_KEY)
+  else store.delete(DEVICE_FOLDER_KEY)
+  await transactionFinished(transaction)
 }
 
 export function isEmptyNote(note: CountryNote | StoredCountryNote) {
