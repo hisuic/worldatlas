@@ -1,6 +1,6 @@
 import { CircleX, Eye, Map, RotateCw, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { hasFlag, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
+import { hasFlag, isAtlasPlaceCode, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
 import { listNotedPlaces, subscribeToNoteChanges, type ThemePreference } from './country-notes'
 import { ExploreTools } from './components/ExploreTools'
 import { FlagGallery } from './components/FlagGallery'
@@ -24,7 +24,7 @@ function readMastered(): Set<string> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(masteredKey) ?? '[]')
     if (Array.isArray(saved)) {
-      return new Set(saved.filter((code): code is string => typeof code === 'string' && /^[a-z]{2}$/.test(code)))
+      return new Set(saved.filter(isAtlasPlaceCode))
     }
   } catch {
     // The quiz also works if the browser blocks storage.

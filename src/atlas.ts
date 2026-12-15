@@ -39,6 +39,14 @@ export type Atlas = {
   geography: AtlasGeography
 }
 
+const countryCode = /^[a-z]{2}$/
+const naturalEarthCode = /^ne-[1-9][0-9]{0,9}$/
+
+export function isAtlasPlaceCode(value: unknown): value is string {
+  return typeof value === 'string' &&
+    (value === 'somaliland' || countryCode.test(value) || naturalEarthCode.test(value))
+}
+
 export function atlasUrl(path: string) {
   return `${import.meta.env.BASE_URL}${path}`
 }

@@ -1,3 +1,5 @@
+import { isAtlasPlaceCode } from './atlas'
+
 export type NoteImage = { id: string; name: string; blob: Blob }
 export type CountryNote = { code: string; markdown: string; images: NoteImage[] }
 export type ThemePreference = 'light' | 'dark' | null
@@ -22,8 +24,6 @@ const NOTES_STORE = 'notes'
 const LEGACY_BACKUP_FORMAT = 'worldmap-country-notes'
 const BACKUP_FORMAT = 'worldmap-backup'
 const BACKUP_VERSION = 1
-const COUNTRY_CODE = /^[a-z]{2}$/
-const ATLAS_REGION_CODE = /^ne-[1-9][0-9]{0,9}$/
 const IMAGE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
 
@@ -118,7 +118,7 @@ export async function getCountryNote(code: string): Promise<CountryNote | undefi
 }
 
 export async function saveCountryNote({ code, markdown, images }: CountryNote): Promise<void> {
-  if (!isNoteCode(code)) throw new TypeError('Invalid atlas place code.')
+  if (!isAtlasPlaceCode(code)) throw new TypeError('Invalid atlas place code.')
 
   // WebKit can reject Blob values in IndexedDB, including Blobs created in memory.
   // Keeping the bytes in the note record preserves atomic writes on those browsers.
@@ -187,7 +187,7 @@ export async function exportAppBackup({ solvedCountries, clears, theme }: {
   const header = JSON.stringify({
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
-    solvedCountries: [...new Set(solvedCountries.filter(isCountryCode))].sort(),
+    solvedCountries: [...new Set(solvedCountries.filter(isAtlasPlaceCode))].sort(),
     clears,
     theme,
   })
@@ -209,17 +209,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function isCountryCode(value: unknown): value is string {
-  return typeof value === 'string' && COUNTRY_CODE.test(value)
-}
-
 function isClearCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isNoteCode(value: unknown): value is string {
-  return typeof value === 'string' &&
-    (value === 'somaliland' || COUNTRY_CODE.test(value) || ATLAS_REGION_CODE.test(value))
 }
 
 function decodeImage(value: unknown): StoredNoteImage {
@@ -249,7 +240,7 @@ function readBackupSettings(backup: Record<string, unknown>): BackupSettings {
 
   const { solvedCountries, clears, theme } = backup
   if (backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION ||
-      !Array.isArray(solvedCountries) || !solvedCountries.every(isCountryCode) ||
+      !Array.isArray(solvedCountries) || !solvedCountries.every(isAtlasPlaceCode) ||
       (clears !== undefined && !isClearCount(clears)) ||
       (theme !== undefined && theme !== null && theme !== 'light' && theme !== 'dark')) {
     throw new NoteStorageError('invalid-backup')
@@ -279,7 +270,7 @@ function parseBackup(text: string): BackupSettings & { notes: StoredCountryNote[
   const notes = backup.notes.map((value: unknown) => {
     if (!isObject(value)) throw new NoteStorageError('invalid-backup')
     const { code, markdown, images } = value
-    if (!isNoteCode(code) || countryCodes.has(code) ||
+    if (!isAtlasPlaceCode(code) || countryCodes.has(code) ||
         typeof markdown !== 'string' || !Array.isArray(images)) {
       throw new NoteStorageError('invalid-backup')
     }
