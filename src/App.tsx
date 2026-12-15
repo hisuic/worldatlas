@@ -1,69 +1,20 @@
 import { CircleX, Eye, Map, RotateCw, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { hasFlag, isAtlasPlaceCode, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
-import { listNotedPlaces, subscribeToNoteChanges, type ThemePreference } from './country-notes'
+import { hasFlag, loadAtlas, type Atlas, type Country, type FlaggedCountry } from './atlas'
+import { listNotedPlaces, subscribeToNoteChanges, type BackupSettings } from './country-notes'
 import { ExploreTools } from './components/ExploreTools'
 import { FlagGallery } from './components/FlagGallery'
 import { OptionsMenu } from './components/OptionsMenu'
 import { QuizPanel, type Round } from './components/QuizPanel'
 import { ResultDialog } from './components/ResultDialog'
 import { WorldMap } from './components/WorldMap'
+import { addSolved, mergeBackupSettings, readBrowserSettings, saveBrowserSettings } from './study-settings'
 import { useTheme } from './theme'
 
-const masteredKey = 'worldmap.mastered'
-const clearsKey = 'worldmap.clears'
-const themeKey = 'worldmap.theme'
 const noCountries: Country[] = []
 const noNotes: ReadonlySet<string> = new Set()
 // A revealed answer is zoomed in, but its surrounding region stays in view.
 const revealZoom = 5.6
-
-type QuizProgress = { solved: ReadonlySet<string>; clears: number }
-
-function readMastered(): Set<string> {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(masteredKey) ?? '[]')
-    if (Array.isArray(saved)) {
-      return new Set(saved.filter(isAtlasPlaceCode))
-    }
-  } catch {
-    // The quiz also works if the browser blocks storage.
-  }
-  return new Set()
-}
-
-function readClears() {
-  try {
-    const saved = Number(localStorage.getItem(clearsKey))
-    if (Number.isSafeInteger(saved) && saved > 0) return saved
-  } catch {
-    // Clears are still counted for the current session.
-  }
-  return 0
-}
-
-function readProgress(): QuizProgress {
-  return { solved: readMastered(), clears: readClears() }
-}
-
-// Solving every quiz place counts as a clear and starts the solved count again.
-function addSolved(progress: QuizProgress, codes: Iterable<string>, quizCodes: readonly string[]): QuizProgress {
-  const solved = new Set([...progress.solved, ...codes])
-  if (quizCodes.length > 0 && quizCodes.every((code) => solved.has(code))) {
-    return { solved: new Set(), clears: progress.clears + 1 }
-  }
-  return solved.size === progress.solved.size ? progress : { ...progress, solved }
-}
-
-function readThemePreference(): ThemePreference {
-  try {
-    const saved = localStorage.getItem(themeKey)
-    if (saved === 'light' || saved === 'dark') return saved
-  } catch {
-    // The theme can still be changed for the current session.
-  }
-  return null
-}
 
 function focusElement(id: string, scroll = false) {
   requestAnimationFrame(() => {
@@ -87,9 +38,8 @@ export default function App() {
   const [atlas, setAtlas] = useState<Atlas | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [progress, setProgress] = useState(readProgress)
-  const [themePreference, setThemePreference] = useState(readThemePreference)
-  const theme = useTheme(themePreference)
+  const [progress, setProgress] = useState(readBrowserSettings)
+  const theme = useTheme(progress.theme)
   const [mode, setMode] = useState<'quiz' | 'explore'>('explore')
   const [countryFocus, setCountryFocus] = useState<{ code: string }>()
   const [round, setRound] = useState<Round | null>(null)
@@ -135,22 +85,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    try {
-      localStorage.setItem(masteredKey, JSON.stringify([...progress.solved]))
-      localStorage.setItem(clearsKey, String(progress.clears))
-    } catch {
-      // Storage restrictions do not affect the current session.
-    }
+    saveBrowserSettings(progress)
   }, [progress])
-
-  useEffect(() => {
-    try {
-      if (themePreference) localStorage.setItem(themeKey, themePreference)
-      else localStorage.removeItem(themeKey)
-    } catch {
-      // Keep the selected theme available for the current session.
-    }
-  }, [themePreference])
 
   const countries = atlas?.countries ?? noCountries
   const quizCountries = useMemo(() => countries.filter(hasFlag), [countries])
@@ -168,18 +104,8 @@ export default function App() {
     setProgress((current) => addSolved(current, [], quizCodes))
   }, [quizCodes])
 
-  function applyBackup({ solvedCountries, clears, theme }: {
-    solvedCountries: string[]
-    clears?: number
-    theme?: ThemePreference
-  }) {
-    // Keep the higher clear count so importing the same backup twice does not add clears.
-    setProgress((current) => addSolved(
-      clears !== undefined && clears > current.clears ? { ...current, clears } : current,
-      solvedCountries,
-      quizCodes,
-    ))
-    if (theme !== undefined) setThemePreference(theme)
+  function applyBackup(backup: BackupSettings) {
+    setProgress((current) => mergeBackupSettings(current, backup, quizCodes))
   }
 
   function resetSolved() {
@@ -286,8 +212,8 @@ export default function App() {
           )}
           <OptionsMenu
             theme={theme}
-            themePreference={themePreference}
-            onThemeChange={setThemePreference}
+            themePreference={progress.theme}
+            onThemeChange={(theme) => setProgress((current) => ({ ...current, theme }))}
             solvedCountries={mastered}
             solvedCount={completedCount}
             quizTotal={quizCountries.length}
