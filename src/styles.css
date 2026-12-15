@@ -747,6 +747,11 @@ ol {
   flex-direction: row;
 }
 
+.workspace.is-exploring .map-panel:has(.explore-flags:not([hidden])) .map-stage {
+  flex: 1;
+  min-width: 0;
+}
+
 .explore-tools:has(.explore-flags:not([hidden])) {
   position: relative;
   inset: auto;
@@ -1107,7 +1112,6 @@ html:has(.result-dialog[open]) {
   }
 
   .workspace.is-exploring .map-panel:has(.explore-flags:not([hidden])) .map-stage {
-    flex: 1;
     height: auto;
   }
 
