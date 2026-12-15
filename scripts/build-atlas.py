@@ -79,7 +79,7 @@ LOCAL_NAME_COLUMNS = {
     "zh-Hans": "NAME_ZH",
     "zh-Hant": "NAME_ZHT",
 }
-EXPLORE_ONLY_CODES = {"aq", "gl", "hk", "mo", "somaliland"}
+ADDITIONAL_CATALOG_CODES = {"aq", "gl", "hk", "mo", "somaliland"}
 CAPITAL_FREE_CODES = {"aq", "hk", "mo", "somaliland"}
 FLAGLESS_CODES = {"aq"}
 FEATURE_CODE_OVERRIDES = {"SOL": "somaliland"}
@@ -232,7 +232,6 @@ def region_entry(code, feature):
         "nameEn": COUNTRY_NAMES_EN.get(code, english),
         "region": REGIONS.get(properties.get("CONTINENT"), "その他の地域"),
         "cities": [],
-        "exploreOnly": True,
     }
     admin = properties["ADM0_A3"]
     flag_asset = SUPPLEMENTAL_FLAGS_BY_ADMIN.get(admin) or REGION_FLAG_ASSETS.get(admin)
@@ -402,9 +401,9 @@ def generate(cache, stage):
     world_50m = natural_earth(cache, "ne_50m_admin_0_countries")
     world_10m = natural_earth(cache, "ne_10m_admin_0_countries")
     languages = languages_by_country()
-    catalog_codes = languages.keys() | EXPLORE_ONLY_CODES
-    if len(catalog_codes - EXPLORE_ONLY_CODES) != 196:
-        raise ValueError("The atlas must contain 196 quiz entries.")
+    catalog_codes = languages.keys() | ADDITIONAL_CATALOG_CODES
+    if len(languages.keys() - ADDITIONAL_CATALOG_CODES) != 196:
+        raise ValueError("The base atlas catalog must contain 196 countries.")
     countries_low = country_features(world_50m, catalog_codes)
     countries_high = country_features(world_10m, catalog_codes)
     regions = additional_regions(world_50m, countries_low)
@@ -437,8 +436,6 @@ def generate(cache, stage):
         if capital is not None:
             country["capital"] = capital
         country["cities"] = cities
-        if code in EXPLORE_ONLY_CODES:
-            country["exploreOnly"] = True
         for field, group in (
             ("capitalLabel", "capitalLabels"),
             ("capitalLabelEn", "capitalLabelsEn"),
