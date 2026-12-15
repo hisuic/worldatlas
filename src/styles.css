@@ -1096,6 +1096,16 @@ html:has(.result-dialog[open]) {
 }
 
 @media (max-width: 800px) and (max-height: 450px) {
+  .explore-flags .region-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .explore-flags .region-filters button {
+    flex: none;
+    white-space: nowrap;
+  }
+
   .result-dialog--notes .result-layout {
     grid-template-rows: minmax(0, 24%) minmax(0, 1fr);
   }
